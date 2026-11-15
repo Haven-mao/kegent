@@ -1,4 +1,4 @@
-<img width="1280" height="729" alt="image" src="https://github.com/user-attachments/assets/50dedb97-927e-424f-a484-4f0798424d08" /># kegent
+# kegent
 ## 免责声明：本项目仅用于逆向学习部分实现，不可用于任何形式的商业用途
 ## 详细教程：https://my.feishu.cn/wiki/WVlswXjAbirvtQkGJc0cpGdEnQf
 ## 上方飞书云文档链接若失效，可直接访问云盘中的教程https://yun.139.com/shareweb/#/w/i/2yA8uPxKJMcu0
