@@ -1,4 +1,4 @@
-# kegent
+<img width="1280" height="729" alt="image" src="https://github.com/user-attachments/assets/50dedb97-927e-424f-a484-4f0798424d08" /># kegent
 ## 免责声明：本项目仅用于逆向学习部分实现，不可用于任何形式的商业用途
 ## 详细教程：https://my.feishu.cn/wiki/WVlswXjAbirvtQkGJc0cpGdEnQf
 ## 上方飞书云文档链接若失效，可直接访问云盘中的教程https://yun.139.com/shareweb/#/w/i/2yA8uPxKJMcu0
@@ -45,21 +45,17 @@ kegent 是基于 [LangQi99/dlut-FakeRun](https://github.com/LangQi99/dlut-FakeRu
 
 1. 打开后的蓝叠如下，将文件夹中从云盘中下载的apk拖入蓝叠
 
-![Image](https://internal-api-drive-stream.feishu.cn/space/api/box/stream/download/authcode/?code=MWIwNTkwNzY3Y2MzYTdhYWU5M2EwZjg2YzI4MGVjNGNfNWM1MDI4NmYyZTM0ZDIzZGJkNzkyNWJlNjNjMTcxMTZfSUQ6NzY5OTQ1NjIwNzA5MDA5MzM1OF8xNzk0MzE0MzkzOjE3OTQ0MDA3OTNfVjM)
+<img width="1280" height="719" alt="image" src="https://github.com/user-attachments/assets/ba3bae62-4411-496b-9def-f21609fceb4c" />
 
 确保拖入蓝叠之后两个apk完成安装
 
 2. 根据下图箭头指引完成蓝叠root与**adb开启**
 
+<img width="1280" height="732" alt="image" src="https://github.com/user-attachments/assets/cd6747f4-0463-4b8c-91e3-0ac142bad718" />
+<img width="1280" height="731" alt="image" src="https://github.com/user-attachments/assets/c55e8ef1-62aa-4753-a292-79452b45afcf" />
+<img width="1280" height="729" alt="image" src="https://github.com/user-attachments/assets/4ac1026f-ddf3-4fa4-8b9c-49e37c9d8bc2" />
+<img width="1280" height="661" alt="image" src="https://github.com/user-attachments/assets/c78fe94c-4641-40b2-85af-6915c5708f50" />
 
-
-![Image](https://internal-api-drive-stream.feishu.cn/space/api/box/stream/download/authcode/?code=ZjI3MWQ3OGE4N2VmOTQ0NDZkM2MzMzcwOWI4MzMzN2RfOWJiOWI4YzIxMzZjYWZlNDc3NjZhMDY4Y2Y3N2ZlMWRfSUQ6NzY5OTEwMTEzMzUyNDM3Mjc0OF8xNzk0MzE0MzkzOjE3OTQ0MDA3OTNfVjM)
-
-![Image](https://internal-api-drive-stream.feishu.cn/space/api/box/stream/download/authcode/?code=ZmZjYjU1MzFkNTc0YWQzYjY3NDc0OTUyYmEzZjE0NjdfN2Y4MTMzMjY1OTFjNWNhMDBhNTZkNGZlZDI4ZGM4ZGNfSUQ6NzY5OTEwMTQwNDgxOTk4MzYzNV8xNzk0MzE0MzkzOjE3OTQ0MDA3OTNfVjM)
-
-![Image](https://internal-api-drive-stream.feishu.cn/space/api/box/stream/download/authcode/?code=OGQyODgxYjg3ZTVmOWRhZjE5MzhmOWVhZDlhMDIzMWRfY2U0ZjczN2VmN2JhY2UwZTk1M2U2NzdmMGNhN2ZlZThfSUQ6NzY5OTEwMTczNzA3NjMyOTcyNF8xNzk0MzE0MzkzOjE3OTQ0MDA3OTNfVjM)
-
-![Image](https://internal-api-drive-stream.feishu.cn/space/api/box/stream/download/authcode/?code=MmE1YTQyZDRjNmM2YWIwOTk5Yzg0YWYwYzc2OWUzZmZfZWQyMjhhYWViNmU2MDNmMmViZDViZTRkZWEwMTNhZTBfSUQ6NzcwMDU5MjUwNTY3MDUzNjM3Nl8xNzk0MzE0MzkzOjE3OTQ0MDA3OTNfVjM)
 
 # **如何进行keep运动**
 
@@ -82,13 +78,14 @@ kegent 是基于 [LangQi99/dlut-FakeRun](https://github.com/LangQi99/dlut-FakeRu
 
 4. 在地图上创建路径（下图仅为示例，实际使用请多选一些点，注意最终需要闭合曲线）
 
-![Image](https://internal-api-drive-stream.feishu.cn/space/api/box/stream/download/authcode/?code=OGMxODlhMDdlODRhYzI0NTY1MjNmZDc5ZjM2MWI4OTVfOGNmMjE1OTQ1NmUzMDZmM2YzYWUzYjJkNDQ0MTI5NzRfSUQ6NzcwNjUxNTE0Njc1MTI0OTcxMl8xNzk0MzE0MzkzOjE3OTQ0MDA3OTNfVjM)
+<img width="1280" height="677" alt="image" src="https://github.com/user-attachments/assets/3977b021-b669-4b18-b83f-e5c58f96110b" />
 
 5. 点击保存到项目
 
 6. 点击文件，导出为KML文件（如下图）
 
-![Image](https://internal-api-drive-stream.feishu.cn/space/api/box/stream/download/authcode/?code=MDcwMTdhYjIzMjUzNWY1MTEwOTE4OTZjMTMwYTM1ZGNfYmY5MzM5ZDI1NjY4MGI1ZTBiMWMzZWFiODUyMGRiM2NfSUQ6NzcwNjUxNTgwMTQ3Nzg0NDIxM18xNzk0MzE0MzkzOjE3OTQ0MDA3OTNfVjM)
+<img width="1280" height="677" alt="image" src="https://github.com/user-attachments/assets/31032ae9-ac3a-42f5-8c10-a80599c3adde" />
+
 
 7. 进入kegent \-\> 点击当前使用的路线 \-\> 点击导入KML并保存
 
@@ -96,16 +93,15 @@ kegent 是基于 [LangQi99/dlut-FakeRun](https://github.com/LangQi99/dlut-FakeRu
 
 1. 打开kegent，点击地图绘制（如下图）
 
-
-![Image](https://internal-api-drive-stream.feishu.cn/space/api/box/stream/download/authcode/?code=NzM3MWRkMTYzMzgzMjYwODdmZjk5ZWUzNzc2NGIyNDlfNmVlZDcyNmFjMmE5YmVkYTgyZjZkMzcxNzc1ODU2MzJfSUQ6NzcwNjUxNjg1Njg0NjMwNjMwM18xNzk0MzE0MzkzOjE3OTQ0MDA3OTNfVjM)
+<img width="1280" height="720" alt="image" src="https://github.com/user-attachments/assets/9349ece9-b6ec-4c19-bd14-8d2caf11ab50" />
 
 2. 搜索目的地，此处以主校区为例（虽然主校区也用不上）
 
-![Image](https://internal-api-drive-stream.feishu.cn/space/api/box/stream/download/authcode/?code=ZjM3ZmU3MWViNzdjNTRlYTA3NGE0Zjg5MmJiYWIzZDFfMWQwYTYzNDI4NDM3OGVhMzlmOGZjZGY3YWY2OGIyYjBfSUQ6NzcwNjUxNzI0MDU4MTIxMzE5NV8xNzk0MzE0MzkzOjE3OTQ0MDA3OTNfVjM)
+<img width="1280" height="720" alt="image" src="https://github.com/user-attachments/assets/fc24a07b-9fde-4bcf-8c91-b1037ccab69e" />
 
 3. 如果是道路则选择道路进行绘制，如果是操场则找到操场选择操场（tips：按住ctrl \+ 滚轮上下可以快捷放大缩小地图）
 
-![Image](https://internal-api-drive-stream.feishu.cn/space/api/box/stream/download/authcode/?code=MjQ0MDlmODJhMDEyMzcxMmUwMWRhNGQwNzg5ZjI4YzhfMzJjMDdjNGI5MTk2NDljNTNhN2MwNWE4ZWJjOTc3MWNfSUQ6NzcwNjUxODI1MzA4MzY3NTY3M18xNzk0MzE0MzkzOjE3OTQ0MDA3OTNfVjM)
+<img width="1280" height="720" alt="image" src="https://github.com/user-attachments/assets/837f6c46-4298-4f6a-a1af-813425e14be7" />
 
 4. 点击保存并应用 \-\> 设置路线名称 \-\> 点击保存 即可使用该路线
 
@@ -136,13 +132,11 @@ kegent 是基于 [LangQi99/dlut-FakeRun](https://github.com/LangQi99/dlut-FakeRu
 
 <img width="2376" height="1337" alt="0bf6653e74ae1e24c915638c753781c4" src="https://github.com/user-attachments/assets/92ee41aa-6120-45b8-aa23-83ddb8c0a90b" />
 
-![Image](https://internal-api-drive-stream.feishu.cn/space/api/box/stream/download/authcode/?code=ZGQ1MjcxNTk5MzRjZTRmY2Y4M2NmZWU0OGNiZTMyNzlfYjA0YmM2M2QzMTFkZjMwNjdjOTZkMmU1MDA3YTgzYjNfSUQ6NzY5OTEwMzg3NTk5MDcwMzExMF8xNzk0MzE0MzkzOjE3OTQ0MDA3OTNfVjM)
+<img width="520" height="925" alt="image" src="https://github.com/user-attachments/assets/6ea90a37-1dfe-4473-9403-be89fbcc1919" />
 
 **tips：如果出现该情况，改个图层就可以**
 
-![Image](https://internal-api-drive-stream.feishu.cn/space/api/box/stream/download/authcode/?code=ODkzMjgyZjlhZjU3ZDE0OGYzMDU1NTU5NWE5NmY4ZjhfZjliZjExNDVkMzM5YzZjZDQ3NThkZTZkNWEyNmQ4YjdfSUQ6NzY5OTEwNTA4MzU0ODA2MDY2MV8xNzk0MzE0MzkzOjE3OTQ0MDA3OTNfVjM)
-
-![Image](https://internal-api-drive-stream.feishu.cn/space/api/box/stream/download/authcode/?code=ZWU2OWYyYTFiYjE5OTRlMGUxNjJiN2FkZDExZWZkM2FfZGJmZGY2MDdkNGNiNTI5YzY5NjJhNDRiNDE4Y2MxZDNfSUQ6NzcwNjUxNDYwNTg2NjM3MjEyNF8xNzk0MzE0MzkzOjE3OTQ0MDA3OTNfVjM)
+<img width="1280" height="923" alt="image" src="https://github.com/user-attachments/assets/d1374a61-0901-42a5-bded-2c69aa2a6200" />
 
 ## 知来者之可追
 
