@@ -24,7 +24,7 @@ kegent 是基于 [LangQi99/dlut-FakeRun](https://github.com/LangQi99/dlut-FakeRu
 > 
 > 
 
-1. 下载BlueStacks 5模拟器，可以从官方下载，或者通过下方给出的链接中的云盘下载
+1. 下载BlueStacks 5模拟器，请不要从官方下载（官方版本过新导致root权限出现问题），请通过下方给出的链接中的云盘下载
 
 2. 下载kegent，可以在github release（https://github.com/Haven-mao/kegent/releases/tag/v2.0.0） 中下载，也可以通过给出的云盘链接中下载
 
