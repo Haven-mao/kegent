@@ -18,15 +18,28 @@ public final class WalkingRoutePlanner {
     private long lastRequest;
     public void cancel() { HttpURLConnection active = connection; if (active != null) active.disconnect(); }
     public List<RunRoute.Point> route(String endpoint, RunRoute.Point a, RunRoute.Point b) throws Exception {
+        List<List<RunRoute.Point>> legs = routeBatch(endpoint, java.util.Arrays.asList(a, b));
+        if (legs.isEmpty()) throw new IOException("路线服务没有返回有效轨迹");
+        return legs.get(0);
+    }
+
+    /** Plans a contiguous chain of waypoints in a single HTTP request (much faster and gap-free). */
+    public List<List<RunRoute.Point>> routeBatch(String endpoint, List<RunRoute.Point> waypoints) throws Exception {
         validateEndpoint(endpoint);
-        if (RunRoute.distance(a, b) < 1) throw new IOException("两个选点过近，请移动或删除其中一个");
-        if (RunRoute.distance(a, b) > 100000) throw new IOException("单个步行路段不能超过 100 公里");
-        long delay = 1100 - (System.currentTimeMillis() - lastRequest);
+        if (waypoints.size() < 2) throw new IOException("至少需要两个选点");
+        for (int i = 1; i < waypoints.size(); i++) {
+            double d = RunRoute.distance(waypoints.get(i - 1), waypoints.get(i));
+            if (d < 1) throw new IOException("两个选点过近，请移动或删除其中一个");
+            if (d > 100000) throw new IOException("单个步行路段不能超过 100 公里");
+        }
+        long delay = 300 - (System.currentTimeMillis() - lastRequest);
         if (delay > 0) Thread.sleep(delay);
         if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
-        JSONObject payload = new JSONObject().put("locations", new JSONArray()
-                .put(new JSONObject().put("lat", a.latitude).put("lon", a.longitude))
-                .put(new JSONObject().put("lat", b.latitude).put("lon", b.longitude)))
+        JSONArray locations = new JSONArray();
+        for (RunRoute.Point p : waypoints) {
+            locations.put(new JSONObject().put("lat", p.latitude).put("lon", p.longitude));
+        }
+        JSONObject payload = new JSONObject().put("locations", locations)
                 .put("costing", "pedestrian").put("units", "kilometers")
                 .put("directions_options", new JSONObject().put("directions_type", "none"));
         String url = endpoint + (endpoint.contains("?") ? "&" : "?") + "json="
@@ -34,12 +47,12 @@ public final class WalkingRoutePlanner {
         HttpURLConnection request = (HttpURLConnection) new URL(url).openConnection();
         connection = request; lastRequest = System.currentTimeMillis();
         try {
-            request.setConnectTimeout(8000); request.setReadTimeout(15000);
+            request.setConnectTimeout(5000); request.setReadTimeout(8000);
             request.setRequestProperty("User-Agent", "kegent/1.4 (Android route editor)");
             request.setRequestProperty("Accept", "application/json");
             int status = request.getResponseCode();
-            if (status == 429) throw new IOException("路线服务繁忙或达到频率限制，请稍后重试");
-            if (status != 200) throw new IOException("步行规划失败（HTTP " + status + "），可重试或将该段设为手绘");
+            if (status == 429) throw new IOException("路线服务繁忙，已自动改用直线连接（可随时重试）");
+            if (status != 200) throw new IOException("步行规划失败（HTTP " + status + "），已自动改用直线连接");
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             try (InputStream input = request.getInputStream()) {
                 byte[] buffer = new byte[8192]; int read;
@@ -49,7 +62,7 @@ public final class WalkingRoutePlanner {
                     out.write(buffer, 0, read);
                 }
             }
-            return parse(new JSONObject(out.toString("UTF-8")));
+            return parseLegs(new JSONObject(out.toString("UTF-8")));
         } finally { request.disconnect(); if (connection == request) connection = null; }
     }
     public static void validateEndpoint(String endpoint) throws Exception {
@@ -57,16 +70,33 @@ public final class WalkingRoutePlanner {
         if (!"https".equals(url.getProtocol()) || url.getHost().isEmpty() || url.getUserInfo() != null || url.getRef() != null)
             throw new IllegalArgumentException("请填写 HTTPS 的 Valhalla /route 接口地址");
     }
-    public static List<RunRoute.Point> parse(JSONObject response) throws Exception {
+    public static List<List<RunRoute.Point>> parseLegs(JSONObject response) throws Exception {
         JSONObject trip = response.optJSONObject("trip");
         if (trip == null || trip.optInt("status", 0) != 0)
-            throw new IOException("该区域没有可用步行路线，请调整选点或使用手绘段");
+            throw new IOException("该区域没有可用步行路线，已自动使用直线连接");
         JSONArray legs = trip.getJSONArray("legs");
-        List<RunRoute.Point> result = new ArrayList<>();
+        List<List<RunRoute.Point>> allLegs = new ArrayList<>();
+        int totalPoints = 0;
         for (int i = 0; i < legs.length(); i++) {
+            List<RunRoute.Point> legPoints = new ArrayList<>();
             for (RunRoute.Point p : decodePolyline6(legs.getJSONObject(i).getString("shape"))) {
+                if (legPoints.isEmpty() || RunRoute.distance(legPoints.get(legPoints.size() - 1), p) > .05) {
+                    legPoints.add(p);
+                    totalPoints++;
+                }
+                if (totalPoints > 50000) throw new IOException("规划结果超过 50,000 个点");
+            }
+            if (legPoints.size() < 2) throw new IOException("路线服务没有返回有效轨迹");
+            allLegs.add(legPoints);
+        }
+        return allLegs;
+    }
+
+    public static List<RunRoute.Point> parse(JSONObject response) throws Exception {
+        List<RunRoute.Point> result = new ArrayList<>();
+        for (List<RunRoute.Point> leg : parseLegs(response)) {
+            for (RunRoute.Point p : leg) {
                 if (result.isEmpty() || RunRoute.distance(result.get(result.size() - 1), p) > .05) result.add(p);
-                if (result.size() > 50000) throw new IOException("规划结果超过 50,000 个点");
             }
         }
         if (result.size() < 2) throw new IOException("路线服务没有返回有效轨迹");
