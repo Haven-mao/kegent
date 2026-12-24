@@ -71,17 +71,19 @@ public class FakeGPSActivity extends AppCompatActivity {
             error;
     private MaterialButton primary, toggle, stop, connect, export, drawRoute;
     private View routeSelector;
-    private MaterialSwitch liveNatural, historyNatural;
+    private MaterialSwitch liveNatural, historyNatural, liveDrift, historyDrift;
     private DayNightToggleView themeToggle;
     private RoutePreviewView routeView;
     private LinearProgressIndicator progress;
     private TextInputLayout speed,
+            liveDistance,
             repeats,
             interval,
             altitude,
             accuracy,
             hStart,
             hEnd,
+            hDistance,
             hPace,
             hCadence,
             hWeight;
@@ -89,7 +91,7 @@ public class FakeGPSActivity extends AppCompatActivity {
     private RunRoute route;
     private HistoricalRun prepared, exportRun;
     private KeepBridge.Session keepSession;
-    private boolean history, busy, checking, binding;
+    private boolean history, busy, checking, binding, syncingFields;
     private RunEngine.State lastState;
     private String renderSignature;
     private final ActivityResultLauncher<Intent> routeLibrary =
@@ -386,14 +388,35 @@ public class FakeGPSActivity extends AppCompatActivity {
         Ui.add(form, paceHint, 4);
         liveNatural = naturalPaceSwitch("live_natural");
         Ui.add(form, liveNatural, 12);
+        liveDrift = toggleSwitch("仿人工轨迹随机偏移", "live_drift");
+        Ui.add(form, liveDrift, 2);
+        liveDistance = field("目标公里 · km（留空按次数）", "live_distance", "", decimal);
+        liveDistance.getEditText().setId(R.id.live_distance);
+        Ui.add(form, liveDistance, 14);
         repeats = field("路线次数", "repeats", "15", InputType.TYPE_CLASS_NUMBER);
         interval = field("更新间隔 · 秒", "interval", "0.3", decimal);
-        Ui.pair(form, repeats, interval, 16);
+        Ui.pair(form, repeats, interval, 14);
         altitude = field("海拔 · 米", "altitude", "0", decimal | InputType.TYPE_NUMBER_FLAG_SIGNED);
         accuracy = field("定位精度 · 米", "accuracy", "5", decimal);
         Ui.pair(form, altitude, accuracy, 14);
         watch(speed, this::updatePace);
-        watch(repeats, this::updatePace);
+        watch(
+                liveDistance,
+                () -> {
+                    updatePace();
+                    refreshLive();
+                });
+        watch(
+                repeats,
+                () -> {
+                    if (!syncingFields && !Ui.value(liveDistance).isEmpty()) {
+                        syncingFields = true;
+                        liveDistance.getEditText().setText("");
+                        syncingFields = false;
+                    }
+                    updatePace();
+                    refreshLive();
+                });
         return form;
     }
 
@@ -426,6 +449,13 @@ public class FakeGPSActivity extends AppCompatActivity {
         Ui.add(form, hStart, 20);
         Ui.add(form, hEnd, 14);
         Ui.add(form, Ui.note(this, "时区：" + ZoneId.systemDefault().getId()), 6);
+        hDistance =
+                field(
+                        "目标公里 · km",
+                        "history_distance",
+                        "",
+                        InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        hDistance.getEditText().setId(R.id.history_distance);
         hPace =
                 field(
                         "配速 · 分:秒/公里",
@@ -433,10 +463,21 @@ public class FakeGPSActivity extends AppCompatActivity {
                         "5:30",
                         InputType.TYPE_CLASS_DATETIME | InputType.TYPE_DATETIME_VARIATION_TIME);
         hPace.getEditText().setId(R.id.history_pace);
-        Ui.add(form, hPace, 16);
+        Ui.pair(form, hDistance, hPace, 16);
+        MaterialButton randomPace = Ui.button(this, "随机普通人配速（5:00–6:45）", false);
+        randomPace.setOnClickListener(
+                v -> {
+                    int sec = 300 + new java.util.Random().nextInt(106); // 5:00 ~ 6:45 /km
+                    hPace.getEditText()
+                            .setText(String.format(Locale.ROOT, "%d:%02d", sec / 60, sec % 60));
+                });
+        Ui.add(form, randomPace, 6);
         historyNatural = naturalPaceSwitch("history_natural");
         historyNatural.setOnCheckedChangeListener((button, checked) -> invalidateHistory());
         Ui.add(form, historyNatural, 12);
+        historyDrift = toggleSwitch("仿人工轨迹随机偏移", "history_drift");
+        historyDrift.setOnCheckedChangeListener((button, checked) -> invalidateHistory());
+        Ui.add(form, historyDrift, 2);
         hCadence = field("步频 · 步/分钟", "history_cadence", "170", InputType.TYPE_CLASS_NUMBER);
         hWeight =
                 field(
@@ -445,7 +486,7 @@ public class FakeGPSActivity extends AppCompatActivity {
                         "65",
                         InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
         Ui.pair(form, hCadence, hWeight, 14);
-        historyHint = Ui.note(this, "距离由时间和配速计算");
+        historyHint = Ui.note(this, "填写目标公里自动计算结束时间，或直接改起止时间");
         Ui.add(form, historyHint, 10);
         connection = Ui.note(this, "检查本机 Keep 和当前登录账号");
         connection.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
@@ -462,14 +503,22 @@ public class FakeGPSActivity extends AppCompatActivity {
         review.addView(reviewText);
         Ui.add(form, review, 16);
         review.setVisibility(View.GONE);
-        for (TextInputLayout f : new TextInputLayout[] {hStart, hEnd, hPace, hCadence, hWeight})
+        watch(hStart, () -> syncEndFromDistance(false));
+        watch(hPace, () -> syncEndFromDistance(false));
+        watch(hDistance, () -> syncEndFromDistance(true));
+        watch(hEnd, this::syncDistanceFromEnd);
+        for (TextInputLayout f : new TextInputLayout[] {hCadence, hWeight})
             watch(f, this::invalidateHistory);
         return form;
     }
 
     private MaterialSwitch naturalPaceSwitch(String key) {
+        return toggleSwitch("自然配速", key);
+    }
+
+    private MaterialSwitch toggleSwitch(String label, String key) {
         MaterialSwitch control = new MaterialSwitch(this);
-        control.setText("自然配速");
+        control.setText(label);
         control.setTextSize(14);
         control.setTextColor(Ui.color(this, R.color.ui_text));
         control.setMinHeight(dp(48));
@@ -651,17 +700,26 @@ public class FakeGPSActivity extends AppCompatActivity {
         }
         try {
             double velocity = number(speed, 0.1, 30);
-            int count = (int) number(repeats, 1, 500);
-            if (!Ui.value(repeats).matches("[0-9]+"))
-                throw new IllegalArgumentException("路线次数必须为整数");
-            double total = route.lengthMeters * count;
-            if (total > 200000) throw new IllegalArgumentException("总距离不能超过 200 公里");
+            double total;
+            int count = 1;
+            String customKm = Ui.value(liveDistance);
+            if (!customKm.isEmpty()) {
+                total = number(liveDistance, 0.1, 200) * 1000.0;
+            } else {
+                count = (int) number(repeats, 1, 500);
+                if (!Ui.value(repeats).matches("[0-9]+"))
+                    throw new IllegalArgumentException("路线次数必须为整数");
+                total = route.lengthMeters * count;
+                if (total > 200000) throw new IllegalArgumentException("总距离不能超过 200 公里");
+            }
             Intent i =
                     new Intent(this, LocationMockService.class)
                             .setAction(LocationMockService.START)
                             .putExtra("speed", velocity)
                             .putExtra("natural_pace", liveNatural.isChecked())
+                            .putExtra("human_drift", liveDrift.isChecked())
                             .putExtra("repeats", count)
+                            .putExtra("target_meters", total)
                             .putExtra("interval", (long) (number(interval, 0.1, 10) * 1000))
                             .putExtra("altitude", number(altitude, -500, 10000))
                             .putExtra("accuracy", number(accuracy, 0.1, 200))
@@ -710,25 +768,36 @@ public class FakeGPSActivity extends AppCompatActivity {
         renderPace();
     }
 
+    private double previewLiveMeters() {
+        String customKm = liveDistance == null ? "" : Ui.value(liveDistance);
+        if (!customKm.isEmpty()) {
+            double km = Double.parseDouble(customKm);
+            if (!Double.isFinite(km) || km < 0.1 || km > 200) throw new NumberFormatException();
+            return km * 1000.0;
+        }
+        if (route == null) return -1;
+        return route.lengthMeters * Integer.parseInt(Ui.value(repeats));
+    }
+
     private void renderPace() {
         if (paceHint == null) return;
         try {
             double v = Double.parseDouble(Ui.value(speed));
-            int count = Integer.parseInt(Ui.value(repeats));
+            double targetMeters = previewLiveMeters();
             paceHint.setText(
                     String.format(
                             Locale.CHINA,
                             "配速 %s /km  ·  %.1f km/h%s",
                             HistoricalRun.formatPace(v),
                             v * 3.6,
-                            route == null
+                            targetMeters <= 0
                                     ? ""
                                     : String.format(
                                             Locale.CHINA,
                                             "  ·  目标 %.2f km",
-                                            route.lengthMeters * count / 1000)));
+                                            targetMeters / 1000)));
         } catch (Exception e) {
-            paceHint.setText("填写速度和次数后查看预计距离");
+            paceHint.setText("填写速度和目标公里（或次数）后查看预计距离");
         }
     }
 
@@ -753,6 +822,7 @@ public class FakeGPSActivity extends AppCompatActivity {
         renderSignature = signature;
         boolean active = s.active();
         liveNatural.setEnabled(!active && !busy);
+        liveDrift.setEnabled(!active && !busy);
         if (active) {
             paceHint.setText(
                     String.format(
@@ -769,7 +839,8 @@ public class FakeGPSActivity extends AppCompatActivity {
         metrics.setVisibility(history && !active && prepared == null ? View.GONE : View.VISIBLE);
         routeSelector.setEnabled(!active && !busy);
         drawRoute.setEnabled(!active && !busy);
-        for (TextInputLayout f : new TextInputLayout[] {repeats, interval, altitude, accuracy})
+        for (TextInputLayout f :
+                new TextInputLayout[] {liveDistance, repeats, interval, altitude, accuracy})
             f.setEnabled(!active && !busy);
         toggle.setVisibility(active ? View.VISIBLE : View.GONE);
         stop.setVisibility(active ? View.VISIBLE : View.GONE);
@@ -832,15 +903,57 @@ public class FakeGPSActivity extends AppCompatActivity {
 
     private String idleTarget() {
         try {
+            double targetMeters = previewLiveMeters();
             return route == null
                     ? "请选择路线"
-                    : String.format(
-                            Locale.CHINA,
-                            "目标 %.2f km",
-                            route.lengthMeters * Integer.parseInt(Ui.value(repeats)) / 1000);
+                    : targetMeters <= 0
+                            ? "请完善运行配置"
+                            : String.format(Locale.CHINA, "目标 %.2f km", targetMeters / 1000);
         } catch (NumberFormatException e) {
             return "请完善运行配置";
         }
+    }
+
+    private void syncEndFromDistance(boolean fromDistanceField) {
+        if (syncingFields) return;
+        String kmText = Ui.value(hDistance);
+        if (!kmText.isEmpty()) {
+            try {
+                double km = Double.parseDouble(kmText);
+                int paceSec = HistoricalRun.parsePace(Ui.value(hPace));
+                LocalDateTime start = RunDateTime.parse(Ui.value(hStart));
+                if (Double.isFinite(km) && km >= 0.1 && km <= 200) {
+                    long durSec = Math.max(21, Math.round(km * paceSec));
+                    syncingFields = true;
+                    hEnd.getEditText().setText(RunDateTime.format(start.plusSeconds(durSec)));
+                    syncingFields = false;
+                }
+            } catch (Exception ignored) {
+                if (fromDistanceField) {
+                    // Leave hEnd untouched until valid inputs are entered.
+                }
+            }
+        }
+        invalidateHistory();
+    }
+
+    private void syncDistanceFromEnd() {
+        if (syncingFields) return;
+        try {
+            ZoneId zone = ZoneId.systemDefault();
+            long start =
+                    RunDateTime.parse(Ui.value(hStart)).atZone(zone).toInstant().toEpochMilli();
+            long end = RunDateTime.parse(Ui.value(hEnd)).atZone(zone).toInstant().toEpochMilli();
+            int paceSec = HistoricalRun.parsePace(Ui.value(hPace));
+            if (end > start && paceSec > 0) {
+                double km = ((end - start) / 1000.0) / paceSec;
+                syncingFields = true;
+                hDistance.getEditText().setText(String.format(Locale.ROOT, "%.2f", km));
+                syncingFields = false;
+            }
+        } catch (Exception ignored) {
+        }
+        invalidateHistory();
     }
 
     private HistoricalRun readHistory() {
@@ -862,7 +975,8 @@ public class FakeGPSActivity extends AppCompatActivity {
                     Double.parseDouble(Ui.value(hWeight)),
                     zone.getId(),
                     System.currentTimeMillis(),
-                    historyNatural.isChecked());
+                    historyNatural.isChecked(),
+                    historyDrift.isChecked());
         } catch (NumberFormatException e) {
             throw new IllegalArgumentException("请填写有效的步频和体重");
         }
@@ -1007,7 +1121,9 @@ public class FakeGPSActivity extends AppCompatActivity {
 
     private void setHistoryEnabled(boolean enabled) {
         historyNatural.setEnabled(enabled);
-        for (TextInputLayout f : new TextInputLayout[] {hStart, hEnd, hPace, hCadence, hWeight})
+        historyDrift.setEnabled(enabled);
+        for (TextInputLayout f :
+                new TextInputLayout[] {hStart, hEnd, hDistance, hPace, hCadence, hWeight})
             f.setEnabled(enabled);
         connect.setEnabled(enabled && !checking);
         export.setEnabled(enabled);
@@ -1041,7 +1157,7 @@ public class FakeGPSActivity extends AppCompatActivity {
                                         Math.min(
                                                 run.durationSeconds,
                                                 t + run.sampleIntervalSeconds())) {
-                            RunRoute.Point p = run.route.at(run.distanceAtSecond(t));
+                            RunRoute.Point p = run.pointAtDistance(run.distanceAtSecond(t));
                             xml.append("<trkpt lat=\"")
                                     .append(p.latitude)
                                     .append("\" lon=\"")
@@ -1124,10 +1240,12 @@ public class FakeGPSActivity extends AppCompatActivity {
         SharedPreferences.Editor e = prefs.edit().putBoolean("history", history);
         e.putBoolean("live_natural", liveNatural.isChecked());
         e.putBoolean("history_natural", historyNatural.isChecked());
+        if (liveDrift != null) e.putBoolean("live_drift", liveDrift.isChecked());
+        if (historyDrift != null) e.putBoolean("history_drift", historyDrift.isChecked());
         for (TextInputLayout f :
                 new TextInputLayout[] {
-                    speed, repeats, interval, altitude, accuracy, hStart, hEnd, hPace, hCadence,
-                    hWeight
+                    speed, liveDistance, repeats, interval, altitude, accuracy, hStart, hEnd,
+                    hDistance, hPace, hCadence, hWeight
                 }) if (f != null) e.putString((String) f.getTag(), Ui.value(f));
         e.apply();
     }
