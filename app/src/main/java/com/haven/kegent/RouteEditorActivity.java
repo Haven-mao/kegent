@@ -72,7 +72,7 @@ public final class RouteEditorActivity extends AppCompatActivity implements Rout
     private RouteHandleOverlay overlay;
     private RouteDrawOverlay drawing;
     private TextView status, hint, mapNotice;
-    private MaterialButton save, back, undoButton, clearButton, segment, track, start, retry;
+    private MaterialButton save, back, undoButton, clearButton, segment, track, start, retry, satelliteToggle;
     private MaterialButtonToggleGroup inputModes;
     private InputMode inputMode = InputMode.POINT;
     private boolean wideTools;
@@ -86,6 +86,7 @@ public final class RouteEditorActivity extends AppCompatActivity implements Rout
     private String requestError = "";
     private double cameraLat = Double.NaN, cameraLon, cameraZoom = 17;
     private final Runnable autoSave = this::persist;
+    private final Runnable debouncedPlan = this::executePlan;
     private final ActivityResultLauncher<String> locationPermission = registerForActivityResult(
             new ActivityResultContracts.RequestPermission(), allowed -> { if (allowed) locate(); else message("未开启定位，仍可移动地图选点"); });
 
@@ -208,6 +209,8 @@ public final class RouteEditorActivity extends AppCompatActivity implements Rout
         mapNotice.setBackgroundColor(Ui.color(this, R.color.ui_surface));
         FrameLayout.LayoutParams noticeParams = new FrameLayout.LayoutParams(-1, -2, Gravity.TOP); frame.addView(mapNotice, noticeParams);
         LinearLayout mapTools = Ui.column(this); mapTools.addView(button("＋", v -> zoom(1))); mapTools.addView(button("－", v -> zoom(-1)));
+        satelliteToggle = button(RealMapStyle.isSatellite(this) ? "街道" : "卫星", v -> toggleSatellite());
+        mapTools.addView(satelliteToggle);
         mapTools.addView(button("全览", v -> fit())); mapTools.addView(button("定位", v -> locate()));
         FrameLayout.LayoutParams toolsParams = new FrameLayout.LayoutParams(dp(64), -2, Gravity.END | Gravity.CENTER_VERTICAL);
         toolsParams.setMarginEnd(dp(6)); frame.addView(mapTools, toolsParams);
@@ -461,7 +464,8 @@ public final class RouteEditorActivity extends AppCompatActivity implements Rout
         if (planning) text += "\n正在规划步行路段…";
         if (!requestError.isEmpty()) text += "\n" + requestError;
         status.setText(text); save.setText(saving ? "正在保存…" : "保存并应用");
-        save.setEnabled(!loading && !saving && !planning && assembly.route != null);
+        boolean canFallbackSave = draft.mode == RouteDraft.Mode.ROAD && draft.segmentCount() > 0;
+        save.setEnabled(!loading && !saving && (assembly.route != null || canFallbackSave));
         overlay.handles.clear(); overlay.pending.clear(); overlay.pending.addAll(assembly.pending); overlay.selected = selected;
         if (isTrack && draft.trackVisible) {
             double r = draft.radius + (draft.lane - 1) * draft.laneWidth;
@@ -477,29 +481,53 @@ public final class RouteEditorActivity extends AppCompatActivity implements Rout
     }
 
     private void cancelPlanning() {
+        main.removeCallbacks(debouncedPlan);
         revision++; if (planningTask != null) planningTask.cancel(true); planner.cancel(); planning = false;
     }
     private void plan() {
         cancelPlanning(); geometryDirty = true;
         if (loading || saving || draft.mode != RouteDraft.Mode.ROAD || destroyed) { render(); return; }
+        render();
+        main.postDelayed(debouncedPlan, 350);
+    }
+    private void executePlan() {
+        if (loading || saving || draft.mode != RouteDraft.Mode.ROAD || destroyed) return;
         final int expected = revision; final String service = endpoint();
-        List<RunRoute.Point[]> missing = new ArrayList<>();
+        // Group contiguous missing non-manual legs into chains for single batched requests
+        List<List<RunRoute.Point[]>> chains = new ArrayList<>();
+        List<RunRoute.Point[]> currentChain = null;
         for (int i = 0; i < draft.segmentCount(); i++) {
             RunRoute.Point a = draft.anchors.get(i).point, b = draft.anchors.get((i + 1) % draft.anchors.size()).point;
-            if (!draft.manualSegment(i) && !cache.containsKey(WalkingRoutePlanner.key(service, a, b))) missing.add(new RunRoute.Point[] {a, b});
+            boolean missing = !draft.manualSegment(i) && !cache.containsKey(WalkingRoutePlanner.key(service, a, b));
+            if (missing) {
+                if (currentChain == null) { currentChain = new ArrayList<>(); chains.add(currentChain); }
+                currentChain.add(new RunRoute.Point[] {a, b});
+            } else {
+                currentChain = null;
+            }
         }
-        if (missing.isEmpty()) { render(); return; }
+        if (chains.isEmpty()) { render(); return; }
         planning = true; render();
         planningTask = network.submit(() -> {
-            for (RunRoute.Point[] leg : missing) {
+            for (List<RunRoute.Point[]> chain : chains) {
                 if (Thread.currentThread().isInterrupted()) return;
+                List<RunRoute.Point> waypoints = new ArrayList<>();
+                waypoints.add(chain.get(0)[0]);
+                for (RunRoute.Point[] seg : chain) waypoints.add(seg[1]);
                 try {
-                    List<RunRoute.Point> shape = planner.route(service, leg[0], leg[1]);
-                    main.post(() -> { if (!destroyed && revision == expected) { cache.put(WalkingRoutePlanner.key(service, leg[0], leg[1]), shape); geometryDirty = true; render(); schedulePersist(); } });
+                    List<List<RunRoute.Point>> legShapes = planner.routeBatch(service, waypoints);
+                    main.post(() -> {
+                        if (!destroyed && revision == expected) {
+                            for (int i = 0; i < Math.min(chain.size(), legShapes.size()); i++) {
+                                cache.put(WalkingRoutePlanner.key(service, chain.get(i)[0], chain.get(i)[1]), legShapes.get(i));
+                            }
+                            geometryDirty = true; render(); schedulePersist();
+                        }
+                    });
                 } catch (Exception e) {
                     if (Thread.currentThread().isInterrupted()) return;
-                    String error = e instanceof java.net.SocketTimeoutException ? "路线服务超时，可重试或使用手绘段" : e.getMessage();
-                    main.post(() -> { if (!destroyed && revision == expected) { requestError = error == null ? "网络不可用，请重试" : error; render(); } });
+                    String error = e instanceof java.net.SocketTimeoutException ? "路线服务超时，可直接保存（未规划段按直线连接）或重试" : e.getMessage();
+                    main.post(() -> { if (!destroyed && revision == expected) { requestError = error == null ? "网络不可用，可直接保存或重试" : error; render(); } });
                 }
             }
             main.post(() -> { if (!destroyed && revision == expected) { planning = false; render(); schedulePersist(); } });
@@ -507,7 +535,20 @@ public final class RouteEditorActivity extends AppCompatActivity implements Rout
     }
 
     private void loadStyle() {
+        if (satelliteToggle != null)
+            satelliteToggle.setText(RealMapStyle.isSatellite(this) ? "街道" : "卫星");
         if (realMapStyle != null) realMapStyle.load();
+    }
+    private void toggleSatellite() {
+        String current = prefs.getString("style", DEFAULT_STYLE);
+        if (RealMapStyle.STYLE_SATELLITE.equals(current)) {
+            String previous = prefs.getString("previous_style", DEFAULT_STYLE);
+            if (RealMapStyle.STYLE_SATELLITE.equals(previous)) previous = DEFAULT_STYLE;
+            prefs.edit().putString("style", previous).apply();
+        } else {
+            prefs.edit().putString("previous_style", current).putString("style", RealMapStyle.STYLE_SATELLITE).apply();
+        }
+        loadStyle();
     }
     private void restoreCamera() {
         if (map == null) return;
@@ -684,7 +725,7 @@ public final class RouteEditorActivity extends AppCompatActivity implements Rout
     private void services() {
         LinearLayout form = Ui.column(this); form.setPadding(dp(20), 0, dp(20), 0);
         TextInputLayout route = Ui.field(this, "Valhalla 步行接口（HTTPS）", endpoint(), InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
-        TextInputLayout style = Ui.field(this, "地图样式 HTTPS 地址，或填写 osm", prefs.getString("style", DEFAULT_STYLE), InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        TextInputLayout style = Ui.field(this, "地图样式 HTTPS 地址，或填写 osm / satellite", prefs.getString("style", DEFAULT_STYLE), InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         TextInputLayout search = Ui.field(this, "地点搜索服务（Photon / Nominatim HTTPS）", prefs.getString("search_endpoint", PlaceSearch.DEFAULT_ENDPOINT), InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         Ui.add(form, route, 8); Ui.add(form, style, 8); Ui.add(form, search, 8);
         Ui.add(form, Ui.note(this, "默认使用 OpenFreeMap 底图及 FOSSGIS 公共步行服务，适合小量测试。道路选点会发送到所选路线服务；地图与路线可能受网络及覆盖影响。"), 12);
@@ -693,14 +734,53 @@ public final class RouteEditorActivity extends AppCompatActivity implements Rout
                 .setNeutralButton("恢复默认", (d, w) -> { prefs.edit().remove("endpoint").remove("style").remove("search_endpoint").apply(); requestError = ""; loadStyle(); plan(); })
                 .setNegativeButton("取消", null).setPositiveButton("保存", null).create();
         dialog.setOnShowListener(v -> dialog.getButton(-1).setOnClickListener(b -> {
-            try { WalkingRoutePlanner.validateEndpoint(Ui.value(route)); if (!"osm".equals(Ui.value(style))) WalkingRoutePlanner.validateEndpoint(Ui.value(style)); WalkingRoutePlanner.validateEndpoint(Ui.value(search));
+            try { WalkingRoutePlanner.validateEndpoint(Ui.value(route)); if (!RealMapStyle.STYLE_OSM.equals(Ui.value(style)) && !RealMapStyle.STYLE_SATELLITE.equals(Ui.value(style))) WalkingRoutePlanner.validateEndpoint(Ui.value(style)); WalkingRoutePlanner.validateEndpoint(Ui.value(search));
                 prefs.edit().putString("endpoint", Ui.value(route)).putString("style", Ui.value(style)).putString("search_endpoint", Ui.value(search)).apply(); requestError = ""; loadStyle(); plan(); dialog.dismiss(); }
-            catch (Exception e) { message("请填写有效 HTTPS 地址；地图样式也可填写 osm"); }
+            catch (Exception e) { message("请填写有效 HTTPS 地址；地图样式也可填写 osm 或 satellite"); }
         })); dialog.show();
     }
 
     private void nameAndSave() {
-        if (assembly.route == null || planning || saving || loading) return;
+        if (saving || loading) return;
+        cancelPlanning();
+        if (assembly.route == null) {
+            if (draft.mode == RouteDraft.Mode.ROAD && draft.segmentCount() > 0) {
+                new MaterialAlertDialogBuilder(this)
+                        .setTitle("未完成路段转为手绘并保存？")
+                        .setMessage("当前有路段尚未完成道路规划或存在衔接间隙，是否自动将其转为手绘直线段并继续保存？")
+                        .setNegativeButton("取消", null)
+                        .setPositiveButton("转为手绘并保存", (d, w) -> {
+                            remember();
+                            String service = endpoint();
+                            for (int i = 0; i < draft.segmentCount(); i++) {
+                                RunRoute.Point a = draft.anchors.get(i).point;
+                                RunRoute.Point b = draft.anchors.get((i + 1) % draft.anchors.size()).point;
+                                if (!draft.manualSegment(i) && !cache.containsKey(WalkingRoutePlanner.key(service, a, b))) {
+                                    if (i == draft.anchors.size() - 1 && draft.closed) draft.closingManual = true;
+                                    else draft.anchors.get(i + 1).manual = true;
+                                }
+                            }
+                            geometryDirty = true;
+                            assembly = RouteAssembly.build(draft, cache, service);
+                            if (assembly.route == null) {
+                                // Still has gap or >200m snap: convert remaining road segments to manual
+                                for (int i = 1; i < draft.anchors.size(); i++) draft.anchors.get(i).manual = true;
+                                if (draft.closed) draft.closingManual = true;
+                                assembly = RouteAssembly.build(draft, cache, service);
+                            }
+                            render();
+                            if (assembly.route != null) showSaveNameDialog();
+                            else message(assembly.problem);
+                        })
+                        .show();
+            }
+            return;
+        }
+        showSaveNameDialog();
+    }
+
+    private void showSaveNameDialog() {
+        if (assembly.route == null || saving || loading) return;
         if (LocationMockService.latest.active()) { message("请先结束正在运行的路线"); return; }
         TextInputLayout name = Ui.field(this, "路线名称", draft.name, InputType.TYPE_CLASS_TEXT);
         LinearLayout form = Ui.column(this); form.setPadding(dp(20), 0, dp(20), 0); Ui.add(form, name, 8);

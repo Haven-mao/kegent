@@ -1,8 +1,10 @@
 <resources>
     <item name="primary_action" type="id"/>
     <item name="live_speed" type="id"/>
+    <item name="live_distance" type="id"/>
     <item name="history_start" type="id"/>
     <item name="history_end" type="id"/>
+    <item name="history_distance" type="id"/>
     <item name="history_pace" type="id"/>
     <item name="editor_map" type="id"/>
     <item name="editor_status" type="id"/>

@@ -45,6 +45,16 @@ public final class RunEngine {
 
     public synchronized void start(
             double targetMeters, double metersPerSecond, long now, boolean natural, long seed) {
+        start(targetMeters, metersPerSecond, now, natural, seed, false);
+    }
+
+    public synchronized void start(
+            double targetMeters,
+            double metersPerSecond,
+            long now,
+            boolean natural,
+            long seed,
+            boolean realisticPace) {
         requireSpeed(metersPerSecond);
         if (!Double.isFinite(targetMeters) || targetMeters < 1 || targetMeters > 200000)
             throw new IllegalArgumentException("目标距离应在 1 米至 200 公里之间");
@@ -52,7 +62,7 @@ public final class RunEngine {
         distance = elapsed = effort = 0;
         target = targetMeters;
         speed = metersPerSecond;
-        profile = new PaceProfile(targetMeters, natural, seed);
+        profile = new PaceProfile(targetMeters, natural, seed, realisticPace);
         lastTick = now;
         state = State.RUNNING;
     }

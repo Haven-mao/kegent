@@ -85,7 +85,7 @@ public final class KeepRecordBuilder {
         for (long second = 0; ; second = Math.min(run.durationSeconds, second + interval)) {
             double fraction = second / (double) run.durationSeconds,
                     distance = run.distanceAtSecond(second);
-            RunRoute.Point point = KeepCoordinates.fromGps(run.route.at(distance));
+            RunRoute.Point point = KeepCoordinates.fromGps(run.pointAtDistance(distance));
             JSONObject p = new JSONObject();
             p.put("latitude", point.latitude)
                     .put("longitude", point.longitude)

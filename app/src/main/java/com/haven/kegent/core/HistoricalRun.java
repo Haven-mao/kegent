@@ -11,7 +11,9 @@ public final class HistoricalRun {
     public final double distanceMeters, weightKg;
     public final String timezone;
     public final boolean naturalPace;
+    public final boolean humanDrift;
     private final PaceProfile profile;
+    private final HumanDrift drift;
 
     public HistoricalRun(
             RunRoute route,
@@ -22,7 +24,18 @@ public final class HistoricalRun {
             double weightKg,
             String timezone,
             long now) {
-        this(route, startTime, endTime, paceSeconds, cadence, weightKg, timezone, now, true);
+        this(
+                route,
+                startTime,
+                endTime,
+                paceSeconds,
+                cadence,
+                weightKg,
+                timezone,
+                now,
+                true,
+                false,
+                false);
     }
 
     public HistoricalRun(
@@ -35,6 +48,57 @@ public final class HistoricalRun {
             String timezone,
             long now,
             boolean naturalPace) {
+        this(
+                route,
+                startTime,
+                endTime,
+                paceSeconds,
+                cadence,
+                weightKg,
+                timezone,
+                now,
+                naturalPace,
+                false,
+                false);
+    }
+
+    public HistoricalRun(
+            RunRoute route,
+            long startTime,
+            long endTime,
+            int paceSeconds,
+            int cadence,
+            double weightKg,
+            String timezone,
+            long now,
+            boolean naturalPace,
+            boolean humanDrift) {
+        this(
+                route,
+                startTime,
+                endTime,
+                paceSeconds,
+                cadence,
+                weightKg,
+                timezone,
+                now,
+                naturalPace,
+                humanDrift,
+                true);
+    }
+
+    public HistoricalRun(
+            RunRoute route,
+            long startTime,
+            long endTime,
+            int paceSeconds,
+            int cadence,
+            double weightKg,
+            String timezone,
+            long now,
+            boolean naturalPace,
+            boolean humanDrift,
+            boolean realisticPace) {
         if (route == null) throw new IllegalArgumentException("请先选择路线");
         if (startTime <= 0 || endTime <= startTime)
             throw new IllegalArgumentException("结束时间必须晚于开始时间");
@@ -64,14 +128,18 @@ public final class HistoricalRun {
         this.weightKg = weightKg;
         this.timezone = timezone;
         this.naturalPace = naturalPace;
-        this.profile =
-                new PaceProfile(
-                        distance,
-                        naturalPace,
-                        startTime
-                                ^ Long.rotateLeft(endTime, 19)
-                                ^ Double.doubleToLongBits(route.get(0).latitude)
-                                ^ Double.doubleToLongBits(route.get(0).longitude));
+        this.humanDrift = humanDrift;
+        long seed =
+                startTime
+                        ^ Long.rotateLeft(endTime, 19)
+                        ^ Double.doubleToLongBits(route.get(0).latitude)
+                        ^ Double.doubleToLongBits(route.get(0).longitude);
+        this.profile = new PaceProfile(distance, naturalPace, seed, realisticPace);
+        this.drift =
+                humanDrift
+                        ? new HumanDrift(
+                                seed ^ 0x517CC1B727220A95L, HumanDrift.DEFAULT_AMPLITUDE_METERS)
+                        : null;
     }
 
     public static int parsePace(String value) {
@@ -107,6 +175,11 @@ public final class HistoricalRun {
 
     public double distanceAtSecond(double second) {
         return profile.distanceAt(Math.max(0, Math.min(durationSeconds, second)) * speed());
+    }
+
+    public RunRoute.Point pointAtDistance(double distance) {
+        RunRoute.Point base = route.at(distance);
+        return drift == null ? base : drift.apply(base, distance, route.bearingAt(distance));
     }
 
     public double speedAtSecond(double second) {

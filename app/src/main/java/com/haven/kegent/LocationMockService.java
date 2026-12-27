@@ -15,6 +15,7 @@ import android.os.SystemClock;
 
 import androidx.core.app.NotificationCompat;
 
+import com.haven.kegent.core.HumanDrift;
 import com.haven.kegent.core.RunEngine;
 import com.haven.kegent.core.RunRoute;
 import com.haven.kegent.route.RouteRepository;
@@ -40,6 +41,7 @@ public class LocationMockService extends Service {
     private final java.util.Set<String> createdProviders = new java.util.HashSet<>();
     private double altitude = 0, accuracy = 5;
     private long interval = 300, lastNotification;
+    private HumanDrift humanDrift;
     private final Runnable ticker =
             new Runnable() {
                 @Override
@@ -90,9 +92,18 @@ public class LocationMockService extends Service {
                     activeRoute = new RouteRepository(getFilesDir()).load(stream, intent.getStringExtra("route_name"));
                 }
                 double speed = intent.getDoubleExtra("speed", 3);
-                int repeats = intent.getIntExtra("repeats", 15);
-                if (repeats < 1 || repeats > 500)
-                    throw new IllegalArgumentException("次数应在 1 至 500 之间");
+                double targetMeters = intent.getDoubleExtra("target_meters", -1);
+                if (targetMeters > 0) {
+                    if (!Double.isFinite(targetMeters)
+                            || targetMeters < 100
+                            || targetMeters > 200000)
+                        throw new IllegalArgumentException("目标距离应在 0.1 至 200 公里之间");
+                } else {
+                    int repeats = intent.getIntExtra("repeats", 15);
+                    if (repeats < 1 || repeats > 500)
+                        throw new IllegalArgumentException("次数应在 1 至 500 之间");
+                    targetMeters = activeRoute.lengthMeters * repeats;
+                }
                 altitude = intent.getDoubleExtra("altitude", 0);
                 accuracy = intent.getDoubleExtra("accuracy", 5);
                 interval = intent.getLongExtra("interval", 300);
@@ -103,12 +114,18 @@ public class LocationMockService extends Service {
                 if (interval < 100 || interval > 10000)
                     throw new IllegalArgumentException("更新间隔应在 0.1 至 10 秒之间");
                 setupProviders();
+                long runSeed = System.currentTimeMillis();
+                humanDrift =
+                        intent.getBooleanExtra("human_drift", true)
+                                ? new HumanDrift(runSeed, HumanDrift.DEFAULT_AMPLITUDE_METERS)
+                                : null;
                 engine.start(
-                        activeRoute.lengthMeters * repeats,
+                        targetMeters,
                         speed,
                         SystemClock.elapsedRealtime(),
                         intent.getBooleanExtra("natural_pace", true),
-                        System.currentTimeMillis());
+                        runSeed,
+                        intent.getBooleanExtra("natural_pace", true));
                 wakeLock =
                         ((PowerManager) getSystemService(POWER_SERVICE))
                                 .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "kegent:route");
@@ -173,6 +190,8 @@ public class LocationMockService extends Service {
 
     private void publish(RunEngine.Snapshot snapshot) {
         RunRoute.Point point = activeRoute.at(snapshot.distance);
+        float bearing = activeRoute.bearingAt(snapshot.distance);
+        if (humanDrift != null) point = humanDrift.apply(point, snapshot.distance, bearing);
         for (String provider :
                 new String[] {LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER}) {
             Location location = new Location(provider);
@@ -181,7 +200,7 @@ public class LocationMockService extends Service {
             location.setAltitude(altitude);
             location.setAccuracy((float) accuracy);
             location.setSpeed((float) snapshot.speed);
-            location.setBearing(activeRoute.bearingAt(snapshot.distance));
+            location.setBearing(bearing);
             location.setTime(System.currentTimeMillis());
             location.setElapsedRealtimeNanos(SystemClock.elapsedRealtimeNanos());
             if (LocationManager.GPS_PROVIDER.equals(provider)) {

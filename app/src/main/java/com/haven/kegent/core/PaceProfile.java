@@ -7,6 +7,10 @@ public final class PaceProfile {
     private final double maxSpeedFactor;
 
     public PaceProfile(double totalMeters, boolean natural, long seed) {
+        this(totalMeters, natural, seed, false);
+    }
+
+    public PaceProfile(double totalMeters, boolean natural, long seed, boolean realistic) {
         if (!Double.isFinite(totalMeters) || totalMeters <= 0 || totalMeters > 200000)
             throw new IllegalArgumentException("路线距离无效");
         total = totalMeters;
@@ -14,16 +18,37 @@ public final class PaceProfile {
         step = total / count;
         pace = new double[count + 1];
         effort = new double[count + 1];
+        double finishStyle = random(77, seed ^ 0x243f6a8885a308d3L);
+        double fatiguePeak = 0.45 + 0.35 * (0.5 + 0.5 * random(91, seed ^ 0x13198a2e03707344L));
+        double fatigueDepth = 0.04 + 0.07 * (0.5 + 0.5 * random(103, seed ^ 0xa4093822299f31d0L));
         for (int i = 0; i <= count; i++) {
             double distance = i * step;
-            double front = total > 1000 ? 1 - smooth((distance - 600) / 400) : 0;
-            double phase = (seed & 0xffffL) / 65535.0 * Math.PI * 2;
-            double variation =
-                    0.58 * noise(distance / 280, seed)
-                            + 0.25 * noise(distance / 700, seed ^ 0x6a09e667f3bcc909L)
-                            + 0.17 * Math.sin(distance / 1600.0 * 2.4 + phase);
-            // Use wider, low-frequency changes so whole-second Keep splits visibly differ.
-            pace[i] = natural ? 1 - 0.08 * front + (0.028 + 0.010 * front) * variation : 1;
+            if (!natural) {
+                pace[i] = 1;
+            } else if (realistic) {
+                double frac = distance / total;
+                double warmup = total > 400 ? 0.10 * (1 - smooth(distance / 180.0)) : 0;
+                double distFromPeak = (frac - fatiguePeak) / 0.18;
+                double fatigue =
+                        total > 1200 ? fatigueDepth * Math.exp(-distFromPeak * distFromPeak) : 0;
+                double finishZone =
+                        total > 600 ? smooth((distance - (total - 250.0)) / 250.0) : 0;
+                double finish = finishZone * (finishStyle > -0.2 ? -0.065 : 0.055);
+                double macro = noise(distance / 650.0, seed ^ 0x6a09e667f3bcc909L);
+                double medium = noise(distance / 210.0, seed);
+                double micro = noise(distance / 55.0, seed ^ 0xbb67ae8584caa73bL);
+                double raw =
+                        1.0 + warmup + fatigue + finish + 0.11 * macro + 0.085 * medium + 0.055 * micro;
+                pace[i] = Math.max(0.76, Math.min(1.32, raw));
+            } else {
+                double front = total > 1000 ? 1 - smooth((distance - 600) / 400) : 0;
+                double phase = (seed & 0xffffL) / 65535.0 * Math.PI * 2;
+                double variation =
+                        0.58 * noise(distance / 280, seed)
+                                + 0.25 * noise(distance / 700, seed ^ 0x6a09e667f3bcc909L)
+                                + 0.17 * Math.sin(distance / 1600.0 * 2.4 + phase);
+                pace[i] = 1 - 0.08 * front + (0.028 + 0.010 * front) * variation;
+            }
             if (i > 0) effort[i] = effort[i - 1] + (pace[i - 1] + pace[i]) * 0.5 * step;
         }
         double mean = effort[count] / total;
