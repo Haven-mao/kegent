@@ -10,7 +10,7 @@ kegent 是基于 [LangQi99/dlut-FakeRun](https://github.com/LangQi99/dlut-FakeRu
 | --- | --- |
 | 应用名称 | `kegent` |
 | 应用 ID / 源码包名 | `com.haven.kegent` |
-| 当前版本 | `2.0.0`，调试构建为 `2.0.0-dev` |
+| 当前版本 | `2.1.0`，调试构建为 `2.1.0-dev` |
 | 系统要求 | Android 8.0 及以上（API 26） |
 | 技术栈 | Java、Android Views、Material、MapLibre Native、Gradle |
 
@@ -168,6 +168,11 @@ kegent 是基于 [LangQi99/dlut-FakeRun](https://github.com/LangQi99/dlut-FakeRu
 ④如有侵犯您的版权，请私信本项目将立即改正。本项目对互联网版权绝对支持。
 
 ⑤下载本项目资源后在7天内删除仅供学习和研究使用。
+
+## Contributors · 贡献者
+
+- [@Haven-mao](https://github.com/Haven-mao) · 项目作者与维护者
+- [@wcy4435](https://github.com/wcy4435) · 提交首个外部 [PR #2](https://github.com/Haven-mao/kegent/pull/2)，贡献自定义目标公里数、卫星地图、轨迹偏移、配速变化和道路批量规划
 
 # 完结撒花
 

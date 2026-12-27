@@ -19,6 +19,11 @@ public class WalkingRoutePlannerTest {
         RunRoute route = new RunRoute("road", WalkingRoutePlanner.parse(o)); assertTrue(route.lengthMeters > 100);
     }
     @Test(expected = IOException.class) public void incompletePolylineIsRejected() throws Exception { WalkingRoutePlanner.decodePolyline6("_"); }
-    @Test(expected = IOException.class) public void failedRouteResponseIsRejected() throws Exception { WalkingRoutePlanner.parse(new JSONObject("{\"error\":\"No suitable edges\"}")); }
+    @Test public void failedRouteDoesNotClaimAutomaticConversion() throws Exception {
+        JSONObject response = new JSONObject().put("error", "No suitable edges");
+        IOException error = assertThrows(IOException.class, () -> WalkingRoutePlanner.parse(response));
+        assertFalse(error.getMessage().contains("已自动"));
+        assertTrue(error.getMessage().contains("手绘"));
+    }
     @Test(expected = IllegalArgumentException.class) public void nonHttpsServiceIsRejected() throws Exception { WalkingRoutePlanner.validateEndpoint("http://route.example/route"); }
 }

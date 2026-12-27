@@ -503,9 +503,9 @@ public class FakeGPSActivity extends AppCompatActivity {
         review.addView(reviewText);
         Ui.add(form, review, 16);
         review.setVisibility(View.GONE);
-        watch(hStart, () -> syncEndFromDistance(false));
-        watch(hPace, () -> syncEndFromDistance(false));
-        watch(hDistance, () -> syncEndFromDistance(true));
+        watch(hStart, this::syncEndFromDistance);
+        watch(hPace, this::syncEndFromDistance);
+        watch(hDistance, this::syncEndFromDistance);
         watch(hEnd, this::syncDistanceFromEnd);
         for (TextInputLayout f : new TextInputLayout[] {hCadence, hWeight})
             watch(f, this::invalidateHistory);
@@ -700,30 +700,25 @@ public class FakeGPSActivity extends AppCompatActivity {
         }
         try {
             double velocity = number(speed, 0.1, 30);
-            double total;
-            int count = 1;
+            Intent i = new Intent(this, LocationMockService.class).setAction(LocationMockService.START);
             String customKm = Ui.value(liveDistance);
             if (!customKm.isEmpty()) {
-                total = number(liveDistance, 0.1, 200) * 1000.0;
+                i.putExtra("target_meters", number(liveDistance, 0.1, 200) * 1000.0);
             } else {
-                count = (int) number(repeats, 1, 500);
+                int count = (int) number(repeats, 1, 500);
                 if (!Ui.value(repeats).matches("[0-9]+"))
                     throw new IllegalArgumentException("路线次数必须为整数");
-                total = route.lengthMeters * count;
-                if (total > 200000) throw new IllegalArgumentException("总距离不能超过 200 公里");
+                if (route.lengthMeters * count > 200000)
+                    throw new IllegalArgumentException("总距离不能超过 200 公里");
+                i.putExtra("repeats", count);
             }
-            Intent i =
-                    new Intent(this, LocationMockService.class)
-                            .setAction(LocationMockService.START)
-                            .putExtra("speed", velocity)
-                            .putExtra("natural_pace", liveNatural.isChecked())
-                            .putExtra("human_drift", liveDrift.isChecked())
-                            .putExtra("repeats", count)
-                            .putExtra("target_meters", total)
-                            .putExtra("interval", (long) (number(interval, 0.1, 10) * 1000))
-                            .putExtra("altitude", number(altitude, -500, 10000))
-                            .putExtra("accuracy", number(accuracy, 0.1, 200))
-                            .putExtra("route_name", route.name);
+            i.putExtra("speed", velocity)
+                    .putExtra("natural_pace", liveNatural.isChecked())
+                    .putExtra("human_drift", liveDrift.isChecked())
+                    .putExtra("interval", (long) (number(interval, 0.1, 10) * 1000))
+                    .putExtra("altitude", number(altitude, -500, 10000))
+                    .putExtra("accuracy", number(accuracy, 0.1, 200))
+                    .putExtra("route_name", route.name);
             ContextCompat.startForegroundService(this, i);
             primary.setEnabled(false);
             handler.postDelayed(this::refreshLive, 400);
@@ -914,24 +909,21 @@ public class FakeGPSActivity extends AppCompatActivity {
         }
     }
 
-    private void syncEndFromDistance(boolean fromDistanceField) {
+    private void syncEndFromDistance() {
         if (syncingFields) return;
         String kmText = Ui.value(hDistance);
         if (!kmText.isEmpty()) {
             try {
-                double km = Double.parseDouble(kmText);
                 int paceSec = HistoricalRun.parsePace(Ui.value(hPace));
-                LocalDateTime start = RunDateTime.parse(Ui.value(hStart));
-                if (Double.isFinite(km) && km >= 0.1 && km <= 200) {
-                    long durSec = Math.max(21, Math.round(km * paceSec));
-                    syncingFields = true;
-                    hEnd.getEditText().setText(RunDateTime.format(start.plusSeconds(durSec)));
-                    syncingFields = false;
-                }
-            } catch (Exception ignored) {
-                if (fromDistanceField) {
-                    // Leave hEnd untouched until valid inputs are entered.
-                }
+                long seconds = HistoricalRun.targetSeconds(kmText, paceSec);
+                LocalDateTime end = RunDateTime.parse(Ui.value(hStart))
+                        .atZone(ZoneId.systemDefault()).plusSeconds(seconds).toLocalDateTime();
+                syncingFields = true;
+                hEnd.getEditText().setText(RunDateTime.format(end));
+            } catch (IllegalArgumentException | java.time.DateTimeException ignored) {
+                // Partial edits are validated again for preview and export.
+            } finally {
+                syncingFields = false;
             }
         }
         invalidateHistory();
@@ -948,10 +940,13 @@ public class FakeGPSActivity extends AppCompatActivity {
             if (end > start && paceSec > 0) {
                 double km = ((end - start) / 1000.0) / paceSec;
                 syncingFields = true;
-                hDistance.getEditText().setText(String.format(Locale.ROOT, "%.2f", km));
-                syncingFields = false;
+                // Four decimals preserve the original second even at 20:00/km.
+                hDistance.getEditText().setText(String.format(Locale.ROOT, "%.4f", km));
             }
-        } catch (Exception ignored) {
+        } catch (IllegalArgumentException | java.time.DateTimeException ignored) {
+            // Wait until both time fields and the pace are complete.
+        } finally {
+            syncingFields = false;
         }
         invalidateHistory();
     }
@@ -966,11 +961,13 @@ public class FakeGPSActivity extends AppCompatActivity {
                                     .toInstant()
                                     .toEpochMilli(),
                     end = RunDateTime.parse(Ui.value(hEnd)).atZone(zone).toInstant().toEpochMilli();
+            int paceSeconds = HistoricalRun.parsePace(Ui.value(hPace));
+            HistoricalRun.validateTarget(Ui.value(hDistance), paceSeconds, (end - start) / 1000);
             return new HistoricalRun(
                     route,
                     start,
                     end,
-                    HistoricalRun.parsePace(Ui.value(hPace)),
+                    paceSeconds,
                     Integer.parseInt(Ui.value(hCadence)),
                     Double.parseDouble(Ui.value(hWeight)),
                     zone.getId(),
@@ -1001,8 +998,8 @@ public class FakeGPSActivity extends AppCompatActivity {
                             run.durationSeconds / 60,
                             run.durationSeconds % 60,
                             run.distanceMeters / route.lengthMeters));
-        } catch (Exception e) {
-            historyHint.setText("填写完整时间与配速后自动计算距离");
+        } catch (IllegalArgumentException e) {
+            historyHint.setText(e.getMessage());
         }
     }
 

@@ -116,8 +116,8 @@ public final class HistoricalRun {
             throw new IllegalArgumentException("体重应在 20 至 300 kg 之间");
         ZoneId.of(timezone);
         double distance = duration * 1000.0 / paceSeconds;
-        if (distance <= 100 || distance > 200000)
-            throw new IllegalArgumentException("计算距离应大于 100 米且不超过 200 公里");
+        if (distance < 100 || distance > 200000)
+            throw new IllegalArgumentException("计算距离应在 100 米至 200 公里之间");
         this.route = route;
         this.startTime = startTime;
         this.endTime = endTime;
@@ -140,6 +140,26 @@ public final class HistoricalRun {
                         ? new HumanDrift(
                                 seed ^ 0x517CC1B727220A95L, HumanDrift.DEFAULT_AMPLITUDE_METERS)
                         : null;
+    }
+
+    public static long targetSeconds(String kilometers, int paceSeconds) {
+        double km;
+        try {
+            km = Double.parseDouble(kilometers);
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("请填写有效的目标公里数");
+        }
+        if (!Double.isFinite(km) || km < 0.1 || km > 200)
+            throw new IllegalArgumentException("目标距离应在 0.1 至 200 公里之间");
+        // Whole-second rounding must not put a valid target below 100 metres.
+        return Math.max((paceSeconds + 9) / 10, Math.round(km * paceSeconds));
+    }
+
+    public static void validateTarget(String kilometers, int paceSeconds, long durationSeconds) {
+        if (kilometers.isEmpty()) return;
+        long expected = targetSeconds(kilometers, paceSeconds);
+        if (expected != durationSeconds)
+            throw new IllegalArgumentException("目标距离与起止时间不符，请重新填写目标公里数或结束时间");
     }
 
     public static int parsePace(String value) {

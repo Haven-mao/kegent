@@ -33,7 +33,44 @@ public class RouteAssemblyTest {
         RouteDraft d = road(); Map<String, List<RunRoute.Point>> cache = new HashMap<>();
         cache(cache, d, 0, Arrays.asList(plane.point(0, 0), plane.point(50, 0)));
         cache(cache, d, 1, Arrays.asList(plane.point(50, 10), plane.point(100, 0)));
-        assertNull(RouteAssembly.build(d, cache, endpoint).route);
+        RouteAssembly gap = RouteAssembly.build(d, cache, endpoint);
+        assertNull(gap.route);
+        assertEquals(0, gap.missingLegCount());
+        gap.markMissingLegsManual(d);
+        assertFalse(d.manualSegment(0));
+        assertFalse(d.manualSegment(1));
+    }
+    @Test public void fallbackPreservesCurvesAndOriginalDraft() throws Exception {
+        RouteDraft d = road();
+        Map<String, List<RunRoute.Point>> cache = new HashMap<>();
+        List<RunRoute.Point> curve = Arrays.asList(plane.point(0, 0), plane.point(20, 8), plane.point(50, 0));
+        cache(cache, d, 0, curve);
+        RouteAssembly pending = RouteAssembly.build(d, cache, endpoint);
+        assertEquals(1, pending.missingLegCount());
+        RouteDraft copy = RouteDraft.fromJson(d.json());
+        pending.markMissingLegsManual(copy);
+        RouteAssembly result = RouteAssembly.build(copy, cache, endpoint);
+        assertNotNull(result.route);
+        assertEquals(curve, result.pieces.get(0));
+        assertFalse(copy.manualSegment(0));
+        assertTrue(copy.manualSegment(1));
+        assertFalse(d.manualSegment(1));
+    }
+    @Test public void closingLegCanFinishWhileSaveDialogIsOpen() throws Exception {
+        RouteDraft d = road();
+        d.closed = true;
+        Map<String, List<RunRoute.Point>> cache = new HashMap<>();
+        for (int i = 0; i < 2; i++)
+            cache(cache, d, i, Arrays.asList(d.anchors.get(i).point, d.anchors.get(i + 1).point));
+        RouteDraft copy = RouteDraft.fromJson(d.json());
+        RouteAssembly.build(d, cache, endpoint).markMissingLegsManual(copy);
+        assertTrue(copy.closingManual);
+        assertTrue(RouteAssembly.build(copy, cache, endpoint).route.closed);
+        cache(cache, d, 2, Arrays.asList(d.anchors.get(2).point, plane.point(40, 25), d.anchors.get(0).point));
+        RouteAssembly latest = RouteAssembly.build(d, cache, endpoint);
+        latest.markMissingLegsManual(d);
+        assertFalse(d.closingManual);
+        assertEquals(3, latest.pieces.get(2).size());
     }
     @Test public void explicitManualLegMeetsItsNeighborAtSnappedEndpoint() {
         RouteDraft d = road(); Map<String, List<RunRoute.Point>> cache = new HashMap<>();

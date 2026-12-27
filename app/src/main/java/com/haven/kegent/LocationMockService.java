@@ -93,7 +93,7 @@ public class LocationMockService extends Service {
                 }
                 double speed = intent.getDoubleExtra("speed", 3);
                 double targetMeters = intent.getDoubleExtra("target_meters", -1);
-                if (targetMeters > 0) {
+                if (intent.hasExtra("target_meters")) {
                     if (!Double.isFinite(targetMeters)
                             || targetMeters < 100
                             || targetMeters > 200000)

@@ -10,9 +10,21 @@ import java.util.Map;
 public final class RouteAssembly {
     public final List<List<RunRoute.Point>> pieces = new ArrayList<>();
     public final List<List<RunRoute.Point>> pending = new ArrayList<>();
+    private final List<Integer> missingLegs = new ArrayList<>();
     public RunRoute route;
     public String problem = "";
     public double maxSnap;
+
+    public int missingLegCount() { return missingLegs.size(); }
+
+    /** Apply only to a copy of the draft used to build this assembly. */
+    public void markMissingLegsManual(RouteDraft copy) {
+        for (int index : missingLegs) {
+            if (index == copy.anchors.size() - 1) copy.closingManual = true;
+            else copy.anchors.get(index + 1).manual = true;
+        }
+    }
+
     public static RouteAssembly build(RouteDraft d, Map<String, List<RunRoute.Point>> cache, String endpoint) {
         RouteAssembly out = new RouteAssembly();
         if (d.mode == RouteDraft.Mode.TRACK && !d.trackVisible) { out.problem = "点击地图放置操场路线"; return out; }
@@ -30,7 +42,11 @@ public final class RouteAssembly {
                 RunRoute.Point a = d.anchors.get(i).point, b = d.anchors.get((i + 1) % d.anchors.size()).point;
                 List<RunRoute.Point> shape = d.manualSegment(i) ? new ArrayList<>(Arrays.asList(a, b))
                         : cache.get(WalkingRoutePlanner.key(endpoint, a, b));
-                if (shape == null) { out.pending.add(Arrays.asList(a, b)); legs.add(null); }
+                if (shape == null) {
+                    out.missingLegs.add(i);
+                    out.pending.add(Arrays.asList(a, b));
+                    legs.add(null);
+                }
                 else { legs.add(shape); if (!d.manualSegment(i)) out.maxSnap = Math.max(out.maxSnap,
                         Math.max(RunRoute.distance(a, shape.get(0)), RunRoute.distance(b, shape.get(shape.size() - 1)))); }
             }

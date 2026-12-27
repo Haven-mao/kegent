@@ -51,8 +51,8 @@ public final class WalkingRoutePlanner {
             request.setRequestProperty("User-Agent", "kegent/1.4 (Android route editor)");
             request.setRequestProperty("Accept", "application/json");
             int status = request.getResponseCode();
-            if (status == 429) throw new IOException("路线服务繁忙，已自动改用直线连接（可随时重试）");
-            if (status != 200) throw new IOException("步行规划失败（HTTP " + status + "），已自动改用直线连接");
+            if (status == 429) throw new IOException("路线服务繁忙，可稍后重试或在保存时将未规划路段转为手绘");
+            if (status != 200) throw new IOException("步行规划失败（HTTP " + status + "），可重试或在保存时将未规划路段转为手绘");
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             try (InputStream input = request.getInputStream()) {
                 byte[] buffer = new byte[8192]; int read;
@@ -62,7 +62,10 @@ public final class WalkingRoutePlanner {
                     out.write(buffer, 0, read);
                 }
             }
-            return parseLegs(new JSONObject(out.toString("UTF-8")));
+            List<List<RunRoute.Point>> legs = parseLegs(new JSONObject(out.toString("UTF-8")));
+            if (legs.size() != waypoints.size() - 1)
+                throw new IOException("路线服务返回的路段数量与选点不符，请重新规划");
+            return legs;
         } finally { request.disconnect(); if (connection == request) connection = null; }
     }
     public static void validateEndpoint(String endpoint) throws Exception {
@@ -73,7 +76,7 @@ public final class WalkingRoutePlanner {
     public static List<List<RunRoute.Point>> parseLegs(JSONObject response) throws Exception {
         JSONObject trip = response.optJSONObject("trip");
         if (trip == null || trip.optInt("status", 0) != 0)
-            throw new IOException("该区域没有可用步行路线，已自动使用直线连接");
+            throw new IOException("该区域没有可用步行路线，请调整选点或将未规划路段转为手绘");
         JSONArray legs = trip.getJSONArray("legs");
         List<List<RunRoute.Point>> allLegs = new ArrayList<>();
         int totalPoints = 0;

@@ -65,6 +65,31 @@ public class RunRouteTest {
         assertEquals(1801, run.sampleCount());
     }
 
+    @Test
+    public void invalidOrStaleTargetCannotReuseLastEndTime() {
+        HistoricalRun.validateTarget("5", 300, 1500);
+        HistoricalRun.validateTarget("", 300, 1500);
+        for (String km : Arrays.asList("201", "0.09", "NaN", ".", "4")) {
+            assertThrows(IllegalArgumentException.class,
+                    () -> HistoricalRun.validateTarget(km, 300, 1500));
+        }
+    }
+
+    @Test
+    public void targetDistanceBoundsAndWholeSecondRounding() {
+        long start = 1700000000000L;
+        HistoricalRun run = new HistoricalRun(line(), start, start + 30000, 300,
+                170, 60, "Asia/Shanghai", start + 3600000);
+        assertEquals(100, run.distanceMeters, 0.001);
+        assertEquals(30, HistoricalRun.targetSeconds("0.1", 300));
+        assertEquals(31, HistoricalRun.targetSeconds("0.1", 301));
+        assertEquals(24000, HistoricalRun.targetSeconds("200", 120));
+        HistoricalRun.validateTarget("1.0008", 1200, 1201);
+        assertThrows(IllegalArgumentException.class,
+                () -> new HistoricalRun(line(), start, start + 29000, 300,
+                        170, 60, "Asia/Shanghai", start + 3600000));
+    }
+
     @Test(expected = IllegalArgumentException.class)
     public void futureRunIsRejected() {
         new HistoricalRun(

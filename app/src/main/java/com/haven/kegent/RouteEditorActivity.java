@@ -464,7 +464,7 @@ public final class RouteEditorActivity extends AppCompatActivity implements Rout
         if (planning) text += "\n正在规划步行路段…";
         if (!requestError.isEmpty()) text += "\n" + requestError;
         status.setText(text); save.setText(saving ? "正在保存…" : "保存并应用");
-        boolean canFallbackSave = draft.mode == RouteDraft.Mode.ROAD && draft.segmentCount() > 0;
+        boolean canFallbackSave = assembly.missingLegCount() > 0;
         save.setEnabled(!loading && !saving && (assembly.route != null || canFallbackSave));
         overlay.handles.clear(); overlay.pending.clear(); overlay.pending.addAll(assembly.pending); overlay.selected = selected;
         if (isTrack && draft.trackVisible) {
@@ -518,7 +518,7 @@ public final class RouteEditorActivity extends AppCompatActivity implements Rout
                     List<List<RunRoute.Point>> legShapes = planner.routeBatch(service, waypoints);
                     main.post(() -> {
                         if (!destroyed && revision == expected) {
-                            for (int i = 0; i < Math.min(chain.size(), legShapes.size()); i++) {
+                            for (int i = 0; i < chain.size(); i++) {
                                 cache.put(WalkingRoutePlanner.key(service, chain.get(i)[0], chain.get(i)[1]), legShapes.get(i));
                             }
                             geometryDirty = true; render(); schedulePersist();
@@ -526,8 +526,8 @@ public final class RouteEditorActivity extends AppCompatActivity implements Rout
                     });
                 } catch (Exception e) {
                     if (Thread.currentThread().isInterrupted()) return;
-                    String error = e instanceof java.net.SocketTimeoutException ? "路线服务超时，可直接保存（未规划段按直线连接）或重试" : e.getMessage();
-                    main.post(() -> { if (!destroyed && revision == expected) { requestError = error == null ? "网络不可用，可直接保存或重试" : error; render(); } });
+                    String error = e instanceof java.net.SocketTimeoutException ? "路线服务超时，可重试或在保存时将未规划路段转为手绘" : e.getMessage();
+                    main.post(() -> { if (!destroyed && revision == expected) { requestError = error == null ? "网络不可用，请重试或选择手绘" : error; render(); } });
                 }
             }
             main.post(() -> { if (!destroyed && revision == expected) { planning = false; render(); schedulePersist(); } });
@@ -742,57 +742,41 @@ public final class RouteEditorActivity extends AppCompatActivity implements Rout
 
     private void nameAndSave() {
         if (saving || loading) return;
-        cancelPlanning();
-        if (assembly.route == null) {
-            if (draft.mode == RouteDraft.Mode.ROAD && draft.segmentCount() > 0) {
-                new MaterialAlertDialogBuilder(this)
-                        .setTitle("未完成路段转为手绘并保存？")
-                        .setMessage("当前有路段尚未完成道路规划或存在衔接间隙，是否自动将其转为手绘直线段并继续保存？")
-                        .setNegativeButton("取消", null)
-                        .setPositiveButton("转为手绘并保存", (d, w) -> {
-                            remember();
-                            String service = endpoint();
-                            for (int i = 0; i < draft.segmentCount(); i++) {
-                                RunRoute.Point a = draft.anchors.get(i).point;
-                                RunRoute.Point b = draft.anchors.get((i + 1) % draft.anchors.size()).point;
-                                if (!draft.manualSegment(i) && !cache.containsKey(WalkingRoutePlanner.key(service, a, b))) {
-                                    if (i == draft.anchors.size() - 1 && draft.closed) draft.closingManual = true;
-                                    else draft.anchors.get(i + 1).manual = true;
-                                }
-                            }
-                            geometryDirty = true;
-                            assembly = RouteAssembly.build(draft, cache, service);
-                            if (assembly.route == null) {
-                                // Still has gap or >200m snap: convert remaining road segments to manual
-                                for (int i = 1; i < draft.anchors.size(); i++) draft.anchors.get(i).manual = true;
-                                if (draft.closed) draft.closingManual = true;
-                                assembly = RouteAssembly.build(draft, cache, service);
-                            }
-                            render();
-                            if (assembly.route != null) showSaveNameDialog();
-                            else message(assembly.problem);
-                        })
-                        .show();
-            }
-            return;
-        }
-        showSaveNameDialog();
-    }
-
-    private void showSaveNameDialog() {
-        if (assembly.route == null || saving || loading) return;
         if (LocationMockService.latest.active()) { message("请先结束正在运行的路线"); return; }
+        int missing = assembly.missingLegCount();
+        if (assembly.route == null && missing == 0) { message(assembly.problem); return; }
         TextInputLayout name = Ui.field(this, "路线名称", draft.name, InputType.TYPE_CLASS_TEXT);
-        LinearLayout form = Ui.column(this); form.setPadding(dp(20), 0, dp(20), 0); Ui.add(form, name, 8);
-        androidx.appcompat.app.AlertDialog dialog = new MaterialAlertDialogBuilder(this).setTitle("保存并应用路线").setView(form)
-                .setNegativeButton("取消", null).setPositiveButton("保存", null).create();
+        LinearLayout form = Ui.column(this);
+        form.setPadding(dp(20), 0, dp(20), 0);
+        if (missing > 0) {
+            Ui.add(form, Ui.note(this, "当前有 " + missing + " 段待规划。保存时仅将仍未完成的路段转为手绘直线，保留已规划的道路。"), 12);
+        }
+        Ui.add(form, name, 8);
+        androidx.appcompat.app.AlertDialog dialog = new MaterialAlertDialogBuilder(this)
+                .setTitle("保存并应用路线").setView(form)
+                .setNegativeButton("取消", null)
+                .setPositiveButton(missing > 0 ? "确认转换并保存" : "保存", null).create();
         dialog.setOnShowListener(v -> dialog.getButton(-1).setOnClickListener(b -> {
-            String value = Ui.value(name); if (value.isEmpty() || value.length() > 80) { name.setError("名称请填写 1–80 个字"); return; }
+            String value = Ui.value(name);
+            if (value.isEmpty() || value.length() > 80) { name.setError("名称请填写 1–80 个字"); return; }
             if (LocationMockService.latest.active()) { message("请先结束正在运行的路线"); return; }
-            draft.name = value; assembly = RouteAssembly.build(draft, cache, endpoint()); if (assembly.route == null) { message(assembly.problem); return; }
-            saving = true; overlay.setEnabled(false); back.setEnabled(false); modes.setEnabled(false); syncControls(); render(); dialog.dismiss();
             try {
-                RouteDraft snapshot = RouteDraft.fromJson(draft.json()); RunRoute route = assembly.route; JSONObject data = snapshot();
+                // Planning can finish while the dialog is open. Use the latest geometry at confirmation.
+                RouteDraft snapshot = RouteDraft.fromJson(draft.json());
+                snapshot.name = value;
+                if (missing > 0) assembly.markMissingLegsManual(snapshot);
+                RouteAssembly result = RouteAssembly.build(snapshot, cache, endpoint());
+                if (result.route == null) { message(result.problem); return; }
+                RunRoute route = result.route;
+                JSONObject data = snapshot();
+                cancelPlanning();
+                saving = true;
+                overlay.setEnabled(false);
+                back.setEnabled(false);
+                modes.setEnabled(false);
+                syncControls();
+                render();
+                dialog.dismiss();
                 storage.execute(() -> {
                     try {
                         repository.saveAndSelect(route, snapshot);
